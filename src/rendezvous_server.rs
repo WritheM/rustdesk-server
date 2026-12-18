@@ -32,7 +32,9 @@ use hbb_common::{
 };
 use ipnetwork::Ipv4Network;
 use sodiumoxide::crypto::sign;
-// WritheM: registration over the WebSocket port (src/rendezvous_server/ws_peer.rs).
+// WritheM: key exchange on the TCP port (src/rendezvous_server/tcp_kx.rs) and registration
+// over the WebSocket port (src/rendezvous_server/ws_peer.rs).
+mod tcp_kx;
 mod ws_peer;
 
 use std::{
@@ -56,6 +58,8 @@ type WsSink = SplitSink<tokio_tungstenite::WebSocketStream<TcpStream>, tungsteni
 enum Sink {
     TcpStream(TcpStreamSink),
     Ws(WsSink),
+    // WritheM: a TCP connection that completed the key exchange (tcp_kx.rs).
+    TcpEnc(TcpStreamSink, hbb_common::tcp::Encrypt),
 }
 type Sender = mpsc::UnboundedSender<Data>;
 type Receiver = mpsc::UnboundedReceiver<Data>;
@@ -941,6 +945,9 @@ impl RendezvousServer {
                     Sink::Ws(ws) => {
                         allow_err!(ws.send(tungstenite::Message::Binary(Bytes::from(bytes))).await);
                     }
+                    Sink::TcpEnc(s, enc) => {
+                        allow_err!(s.send(Bytes::from(enc.enc(&bytes))).await);
+                    }
                 }
             }
         }
@@ -1323,9 +1330,27 @@ impl RendezvousServer {
         } else {
             let mut framed = Framed::new(stream, BytesCodec::new());
             framed.codec_mut().set_max_packet_length(*MAX_MESSAGE);
+            // WritheM: start the key exchange the client waits for (tcp_kx.rs).
+            let kx = self.tcp_key_exchange(&mut framed, addr).await;
+            let mut dec = kx.enc.clone();
             let (a, mut b) = framed.split();
-            sink = Some(Sink::TcpStream(a));
-            while let Ok(Some(Ok(bytes))) = timeout(30_000, b.next()).await {
+            sink = Some(match kx.enc {
+                Some(enc) => Sink::TcpEnc(a, enc),
+                None => Sink::TcpStream(a),
+            });
+            let mut open = kx.open;
+            if let Some(bytes) = kx.first {
+                open = self.handle_tcp(&bytes, &mut sink, addr, key, ws).await;
+            }
+            while open {
+                let Ok(Some(Ok(mut bytes))) = timeout(30_000, b.next()).await else {
+                    break;
+                };
+                if let Some(dec) = dec.as_mut() {
+                    if dec.dec(&mut bytes).is_err() {
+                        break;
+                    }
+                }
                 if !self.handle_tcp(&bytes, &mut sink, addr, key, ws).await {
                     break;
                 }
