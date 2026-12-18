@@ -1,4 +1,4 @@
-# WritheM: build hbbs/hbbr (with WebSocket registration, see WRITHEM.md) and publish the
+# WritheM: build hbbs/hbbr (our changes, see WRITHEM.md) and publish the
 # container image to ghcr.io/writhem/rustdesk-server.
 #
 # Runs on every push to master (our patch merged with upstream, which the RustDesk portal's
@@ -26,7 +26,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  TARGET: x86_64-unknown-linux-musl
   IMAGE: ghcr.io/writhem/rustdesk-server
 
 jobs:
@@ -38,21 +37,18 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ env.TARGET }}
-
-      - name: Install cross
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cross
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
       - name: Build
-        run: cross build --release --target ${{ env.TARGET }} --bin hbbs --bin hbbr
+        # Native (glibc) build: the musl cross build needs an OpenSSL the cross image lacks.
+        run: cargo build --release --bin hbbs --bin hbbr
 
       - name: Version
         id: v
@@ -63,9 +59,9 @@ jobs:
       - name: Stage image files
         run: |
           mkdir -p image
-          cp target/${{ env.TARGET }}/release/hbbs target/${{ env.TARGET }}/release/hbbr image/
+          cp target/release/hbbs target/release/hbbr image/
           chmod a+x image/hbbs image/hbbr
-          cp docker-classic/Dockerfile image/Dockerfile
+          cp .github/writhem/Dockerfile image/Dockerfile
 
       - name: Log in to ghcr.io
         uses: docker/login-action@v3
