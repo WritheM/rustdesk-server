@@ -31,7 +31,7 @@ WritheM clients use WebSocket only, through `https://r.writhem.com/ws/id` and `/
   - the module declaration;
   - routing in the message loop;
   - the WebSocket read loop.
-- **`.github/workflows/writhem.yaml`**: builds `hbbs`/`hbbr` (amd64, musl) and pushes `ghcr.io/writhem-watson/rustdesk-server`.
+- **`.github/workflows/writhem.yaml`**: builds `hbbs`/`hbbr` (amd64, musl) and pushes `ghcr.io/writhem/rustdesk-server`.
 
 UDP behaviour is unchanged. Plain TCP changes only by the key exchange above.
 

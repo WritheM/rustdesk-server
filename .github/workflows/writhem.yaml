@@ -1,5 +1,5 @@
 # WritheM: build hbbs/hbbr (with WebSocket registration, see WRITHEM.md) and publish the
-# container image to ghcr.io/writhem-watson/rustdesk-server.
+# container image to ghcr.io/writhem/rustdesk-server.
 #
 # Runs on every push to master (our patch merged with upstream, which the RustDesk portal's
 # "Update server" button does through GitHub's sync-fork API) and by hand.
@@ -27,7 +27,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   TARGET: x86_64-unknown-linux-musl
-  IMAGE: ghcr.io/writhem-watson/rustdesk-server
+  IMAGE: ghcr.io/writhem/rustdesk-server
 
 jobs:
   image:
@@ -85,7 +85,7 @@ jobs:
             ${{ env.IMAGE }}:${{ steps.v.outputs.pinned }}
             ${{ env.IMAGE }}:sha-${{ github.sha }}
           labels: |
-            org.opencontainers.image.source=https://github.com/writhem-watson/rustdesk-server
+            org.opencontainers.image.source=https://github.com/WritheM/rustdesk-server
             org.opencontainers.image.version=${{ steps.v.outputs.pinned }}
             org.opencontainers.image.revision=${{ github.sha }}
 
